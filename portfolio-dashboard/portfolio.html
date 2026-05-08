@@ -1,501 +1,246 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Portfolio Tracker</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            slate: {
-              750: '#293548'
-            }
-          }
-        }
-      }
-    }
-  </script>
-  <style>
-    body { background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; margin: 0; }
-    .spin { animation: spin 1s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Portfolio Tracker - India</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+body{background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;margin:0}
+.spin{animation:spin 1s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
 </head>
-<body>
-<div id="app"></div>
+<body class="min-h-screen">
 
-<script type="module">
-import React, { useState, useEffect, useCallback, useRef } from 'https://esm.sh/react@18';
-import { createRoot } from 'https://esm.sh/react-dom@18/client';
-import htm from 'https://esm.sh/htm@3';
-import {
-  PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
-  AreaChart, Area, XAxis, YAxis, CartesianGrid
-} from 'https://esm.sh/recharts@2';
+<header class="border-b border-slate-700/60 bg-slate-800/80 sticky top-0 z-10 backdrop-blur">
+  <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold">₹</div>
+      <div>
+        <h1 class="text-white font-bold text-lg leading-none">Portfolio Tracker <span class="text-xs text-indigo-400 font-normal ml-1">India</span></h1>
+        <p id="updated" class="text-slate-500 text-xs">Auto-refreshes every 60s</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1">
+      <button id="refreshBtn" class="flex items-center gap-1.5 text-slate-400 hover:text-white px-3 py-2 rounded-lg hover:bg-slate-700 text-sm">
+        <span id="refreshIcon">🔄</span>
+        <span class="hidden sm:inline">Refresh</span>
+      </button>
+      <button id="settingsBtn" class="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-700" title="Settings">⚙️</button>
+    </div>
+  </div>
+</header>
 
-const html = htm.bind(React.createElement);
+<main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+  <div id="apiTip" class="hidden bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-sm text-amber-300">
+    💡 <strong>Tip:</strong> Click ⚙️ to add a free Twelve Data API key for live Indian stock prices. Crypto works without any key!
+  </div>
 
-// ─── Price Service ───────────────────────────────────────────────────────────
-const CRYPTO_MAP = {
-  BTC:'bitcoin',ETH:'ethereum',BNB:'binancecoin',SOL:'solana',
-  ADA:'cardano',XRP:'ripple',DOT:'polkadot',DOGE:'dogecoin',
-  AVAX:'avalanche-2',MATIC:'matic-network',LINK:'chainlink',
-  LTC:'litecoin',UNI:'uniswap',ATOM:'cosmos',XLM:'stellar',
-  SHIB:'shiba-inu',USDT:'tether',USDC:'usd-coin',TRX:'tron'
+  <div id="summary" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+  <button id="addBtn" class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg font-medium text-sm">➕ Add Holding</button>
+
+  <div id="addForm" class="hidden bg-slate-800 border border-slate-700 rounded-xl p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-white font-semibold text-lg">Add New Holding</h3>
+      <button id="cancelAdd" class="text-slate-400 hover:text-white text-xl">✕</button>
+    </div>
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+      <div><label class="text-slate-400 text-xs block mb-1">Symbol *</label><input id="fSymbol" placeholder="RELIANCE, TCS, BTC…" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm uppercase"></div>
+      <div><label class="text-slate-400 text-xs block mb-1">Name (optional)</label><input id="fName" placeholder="e.g. Reliance Industries" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm"></div>
+      <div><label class="text-slate-400 text-xs block mb-1">Type *</label><select id="fType" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm"><option value="nse">📈 NSE Stock</option><option value="bse">📊 BSE Stock</option><option value="crypto">🪙 Crypto</option><option value="manual">✏️ Manual / Other</option></select></div>
+      <div><label class="text-slate-400 text-xs block mb-1">Quantity *</label><input id="fQty" type="number" step="any" placeholder="0" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm"></div>
+      <div><label class="text-slate-400 text-xs block mb-1">Buy Price (₹) *</label><input id="fBuy" type="number" step="any" placeholder="0.00" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm"></div>
+      <div><label class="text-slate-400 text-xs block mb-1">Current Price <span class="text-slate-500">(Manual only)</span></label><input id="fCurrent" type="number" step="any" placeholder="auto-fetched" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm"></div>
+    </div>
+    <p id="formErr" class="text-red-400 text-xs mt-2 hidden"></p>
+    <div class="flex gap-2 mt-4">
+      <button id="saveAdd" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-lg text-sm font-medium">Add</button>
+      <button id="closeAdd" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-5 py-2 rounded-lg text-sm font-medium">Cancel</button>
+    </div>
+  </div>
+
+  <div id="charts" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="bg-slate-800 rounded-xl border border-slate-700 p-5">
+      <h3 class="text-slate-300 font-semibold mb-4">📊 Allocation</h3>
+      <div style="height:240px"><canvas id="pieChart"></canvas></div>
+    </div>
+    <div class="bg-slate-800 rounded-xl border border-slate-700 p-5">
+      <h3 class="text-slate-300 font-semibold mb-4">📈 Value Over Time</h3>
+      <div style="height:240px"><canvas id="lineChart"></canvas></div>
+    </div>
+  </div>
+
+  <div>
+    <h2 class="text-slate-300 font-semibold mb-3">Holdings <span id="count" class="text-slate-500 text-sm font-normal">(0)</span></h2>
+    <div id="tableWrap"></div>
+  </div>
+</main>
+
+<div id="settingsModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+  <div class="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-md">
+    <div class="flex items-center justify-between p-5 border-b border-slate-700">
+      <h2 class="text-white font-semibold">⚙️ Settings</h2>
+      <button id="closeSettings" class="text-slate-400 hover:text-white text-xl">✕</button>
+    </div>
+    <div class="p-5">
+      <label class="text-slate-300 text-sm font-medium block mb-1">Twelve Data API Key <span class="text-slate-500 text-xs">(for Indian stocks)</span></label>
+      <p class="text-slate-500 text-xs mb-3">Get a <strong class="text-indigo-400">free key</strong> at <strong class="text-indigo-400">twelvedata.com</strong> — 800 calls/day free. Crypto prices work without any key.</p>
+      <input id="apiKeyInput" type="text" placeholder="Paste your Twelve Data API key here" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm">
+    </div>
+    <div class="flex gap-2 p-5 border-t border-slate-700">
+      <button id="saveSettings" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-lg text-sm font-medium">Save</button>
+      <button id="cancelSettings" class="bg-slate-700 text-slate-300 px-5 py-2 rounded-lg text-sm font-medium">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CRYPTO_MAP={BTC:'bitcoin',ETH:'ethereum',BNB:'binancecoin',SOL:'solana',ADA:'cardano',XRP:'ripple',DOT:'polkadot',DOGE:'dogecoin',AVAX:'avalanche-2',MATIC:'matic-network',LINK:'chainlink',LTC:'litecoin',UNI:'uniswap',ATOM:'cosmos',XLM:'stellar',SHIB:'shiba-inu',USDT:'tether',USDC:'usd-coin',TRX:'tron'};
+const COLORS=['#6366f1','#8b5cf6','#ec4899','#f59e0b','#10b981','#3b82f6','#ef4444','#14b8a6','#f97316','#06b6d4'];
+const BADGE={nse:'bg-blue-500/20 text-blue-300',bse:'bg-cyan-500/20 text-cyan-300',crypto:'bg-purple-500/20 text-purple-300',manual:'bg-slate-500/20 text-slate-300'};
+const TYPE_LABEL={nse:'NSE',bse:'BSE',crypto:'CRYPTO',manual:'MANUAL'};
+
+let holdings=JSON.parse(localStorage.getItem('pt_holdings')||'[]');
+let settings=JSON.parse(localStorage.getItem('pt_settings')||'{"twelveDataKey":""}');
+let history=JSON.parse(localStorage.getItem('pt_history')||'[]');
+let prices={};
+let pieChart=null,lineChart=null;
+
+const fmt=n=>n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const $=id=>document.getElementById(id);
+
+async function fetchCrypto(symbols){
+  const ids=symbols.map(s=>CRYPTO_MAP[s.toUpperCase()]).filter(Boolean).join(',');
+  if(!ids)return{};
+  try{
+    const r=await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=inr&include_24hr_change=true`);
+    const d=await r.json();const o={};
+    symbols.forEach(s=>{const id=CRYPTO_MAP[s.toUpperCase()];if(id&&d[id])o[s.toUpperCase()+':crypto']={price:d[id].inr,change24h:d[id].inr_24h_change||0};});
+    return o;
+  }catch(e){return{};}
+}
+
+async function fetchIndianStock(symbol,exchange,key){
+  if(!key)return null;
+  try{
+    const r=await fetch(`https://api.twelvedata.com/quote?symbol=${symbol.toUpperCase()}&exchange=${exchange.toUpperCase()}&apikey=${key}`);
+    const d=await r.json();
+    if(d.close)return{price:parseFloat(d.close),change24h:parseFloat(d.percent_change||0)};
+    return null;
+  }catch(e){return null;}
+}
+
+async function fetchAllStocks(items,key){
+  const o={};
+  await Promise.all(items.map(async ({symbol,type})=>{
+    const result=await fetchIndianStock(symbol,type,key);
+    if(result)o[symbol.toUpperCase()+':'+type]=result;
+  }));
+  return o;
+}
+
+async function refresh(){
+  if(!holdings.length){render();return;}
+  $('refreshIcon').classList.add('spin');
+  const cryptoSyms=holdings.filter(h=>h.type==='crypto').map(h=>h.symbol);
+  const stockItems=holdings.filter(h=>h.type==='nse'||h.type==='bse').map(h=>({symbol:h.symbol,type:h.type}));
+  const[c,s]=await Promise.all([cryptoSyms.length?fetchCrypto(cryptoSyms):{},stockItems.length?fetchAllStocks(stockItems,settings.twelveDataKey):{}]);
+  prices={...c,...s};
+  $('refreshIcon').classList.remove('spin');
+  $('updated').textContent='Updated '+new Date().toLocaleTimeString();
+  const tv=holdings.reduce((sum,h)=>{const p=prices[h.symbol.toUpperCase()+':'+h.type];return sum+h.quantity*(p?p.price:h.currentPrice);},0);
+  history.push({date:new Date().toLocaleDateString('en-IN'),value:+tv.toFixed(2)});
+  if(history.length>30)history=history.slice(-30);
+  localStorage.setItem('pt_history',JSON.stringify(history));
+  render();
+}
+
+function enrich(){
+  return holdings.map(h=>{
+    const live=prices[h.symbol.toUpperCase()+':'+h.type];
+    const cp=live?live.price:h.currentPrice;
+    const c24=live?live.change24h:0;
+    const inv=h.quantity*h.buyPrice;
+    const v=h.quantity*cp;
+    const pnl=v-inv;
+    return{...h,currentPrice:cp,change24h:c24,invested:inv,value:v,pnl,pnlPct:inv>0?(pnl/inv)*100:0};
+  });
+}
+
+function render(){
+  const en=enrich();
+  const sum=en.reduce((a,h)=>({inv:a.inv+h.invested,val:a.val+h.value,pnl:a.pnl+h.pnl}),{inv:0,val:0,pnl:0});
+  const pos=sum.pnl>=0;
+  const pct=sum.inv>0?(sum.pnl/sum.inv)*100:0;
+  const cards=[
+    {l:'Total Invested',v:'₹'+fmt(sum.inv),c:'text-blue-400',i:'💰'},
+    {l:'Current Value',v:'₹'+fmt(sum.val),c:pos?'text-emerald-400':'text-red-400',i:'📈'},
+    {l:'Total P&L',v:(pos?'+':'')+'₹'+fmt(sum.pnl),c:pos?'text-emerald-400':'text-red-400',i:pos?'🟢':'🔴'},
+    {l:'Overall Return',v:(pos?'+':'')+fmt(pct)+'%',c:pos?'text-emerald-400':'text-red-400',i:'📊'},
+  ];
+  $('summary').innerHTML=cards.map(c=>`<div class="bg-slate-800 rounded-xl p-5 border border-slate-700"><div class="text-2xl mb-2">${c.i}</div><p class="text-slate-400 text-sm mb-1">${c.l}</p><p class="text-xl font-bold ${c.c}">${c.v}</p></div>`).join('');
+  $('count').textContent='('+en.length+')';
+  $('apiTip').classList.toggle('hidden',settings.twelveDataKey||!en.some(h=>h.type==='nse'||h.type==='bse'));
+
+  if(!en.length){
+    $('tableWrap').innerHTML='<div class="bg-slate-800 rounded-xl border border-slate-700 p-12 text-center text-slate-500">No holdings yet — click <strong class="text-indigo-400">Add Holding</strong> to start!</div>';
+    $('charts').classList.add('hidden');
+  }else{
+    $('tableWrap').innerHTML=`<div class="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="border-b border-slate-700 text-slate-400 text-xs uppercase"><th class="text-left p-4">Asset</th><th class="text-right p-4">Qty</th><th class="text-right p-4">Buy</th><th class="text-right p-4">Current</th><th class="text-right p-4">24h</th><th class="text-right p-4">Invested</th><th class="text-right p-4">Value</th><th class="text-right p-4">P&L</th><th class="p-4"></th></tr></thead><tbody>${en.map(h=>{const p=h.pnl>=0;const p24=h.change24h>=0;return `<tr class="border-b border-slate-700/50"><td class="p-4"><div class="flex items-center gap-2"><span class="font-bold text-white">${h.symbol}</span><span class="text-xs px-2 py-0.5 rounded-full font-medium ${BADGE[h.type]||BADGE.manual}">${TYPE_LABEL[h.type]||h.type}</span></div>${h.name?`<p class="text-slate-500 text-xs mt-0.5">${h.name}</p>`:''}</td><td class="p-4 text-right text-slate-300">${h.quantity}</td><td class="p-4 text-right text-slate-300">₹${fmt(h.buyPrice)}</td><td class="p-4 text-right text-white font-semibold">₹${fmt(h.currentPrice)}</td><td class="p-4 text-right font-medium ${p24?'text-emerald-400':'text-red-400'}">${p24?'+':''}${h.change24h.toFixed(2)}%</td><td class="p-4 text-right text-slate-300">₹${fmt(h.invested)}</td><td class="p-4 text-right text-white font-semibold">₹${fmt(h.value)}</td><td class="p-4 text-right font-bold ${p?'text-emerald-400':'text-red-400'}"><div>${p?'+':''}₹${fmt(h.pnl)}</div><div class="text-xs font-normal">${p?'+':''}${h.pnlPct.toFixed(2)}%</div></td><td class="p-4 text-right"><button onclick="removeHolding('${h.id}')" class="text-slate-500 hover:text-red-400 p-1" title="Remove">🗑</button></td></tr>`;}).join('')}</tbody></table></div></div>`;
+    $('charts').classList.remove('hidden');
+    drawCharts(en);
+  }
+  localStorage.setItem('pt_holdings',JSON.stringify(holdings));
+}
+
+function drawCharts(en){
+  const pd=en.filter(h=>h.value>0).sort((a,b)=>b.value-a.value);
+  if(pieChart)pieChart.destroy();
+  pieChart=new Chart($('pieChart'),{
+    type:'doughnut',
+    data:{labels:pd.map(h=>h.symbol),datasets:[{data:pd.map(h=>h.value),backgroundColor:pd.map((_,i)=>COLORS[i%COLORS.length]),borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{color:'#cbd5e1',font:{size:11}}},tooltip:{callbacks:{label:c=>c.label+': ₹'+fmt(c.parsed)}}}}
+  });
+  if(lineChart)lineChart.destroy();
+  if(history.length>=2){
+    lineChart=new Chart($('lineChart'),{
+      type:'line',
+      data:{labels:history.map(h=>h.date),datasets:[{data:history.map(h=>h.value),borderColor:'#6366f1',backgroundColor:'rgba(99,102,241,0.2)',fill:true,tension:0.3,pointRadius:2}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'₹'+fmt(c.parsed.y)}}},scales:{x:{ticks:{color:'#94a3b8',font:{size:10}},grid:{color:'#334155'}},y:{ticks:{color:'#94a3b8',font:{size:10},callback:v=>'₹'+(v>=100000?(v/100000).toFixed(1)+'L':(v/1000).toFixed(0)+'k')},grid:{color:'#334155'}}}}
+    });
+  }
+}
+
+function removeHolding(id){holdings=holdings.filter(h=>h.id!==id);refresh();}
+
+$('addBtn').onclick=()=>{$('addBtn').classList.add('hidden');$('addForm').classList.remove('hidden');};
+$('cancelAdd').onclick=$('closeAdd').onclick=()=>{$('addForm').classList.add('hidden');$('addBtn').classList.remove('hidden');};
+$('saveAdd').onclick=()=>{
+  const sym=$('fSymbol').value.trim().toUpperCase();
+  const qty=parseFloat($('fQty').value);
+  const buy=parseFloat($('fBuy').value);
+  const cur=parseFloat($('fCurrent').value)||buy;
+  if(!sym){$('formErr').textContent='⚠️ Symbol is required';$('formErr').classList.remove('hidden');return;}
+  if(!qty||qty<=0){$('formErr').textContent='⚠️ Enter a valid quantity';$('formErr').classList.remove('hidden');return;}
+  if(!buy||buy<=0){$('formErr').textContent='⚠️ Enter a valid buy price';$('formErr').classList.remove('hidden');return;}
+  holdings.push({id:Date.now().toString(),symbol:sym,name:$('fName').value,type:$('fType').value,quantity:qty,buyPrice:buy,currentPrice:cur});
+  $('fSymbol').value=$('fName').value=$('fQty').value=$('fBuy').value=$('fCurrent').value='';
+  $('formErr').classList.add('hidden');
+  $('addForm').classList.add('hidden');$('addBtn').classList.remove('hidden');
+  refresh();
 };
 
-async function fetchCryptoPrices(symbols) {
-  const ids = symbols.map(s => CRYPTO_MAP[s.toUpperCase()]).filter(Boolean).join(',');
-  if (!ids) return {};
-  try {
-    const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`);
-    const data = await res.json();
-    const result = {};
-    symbols.forEach(sym => {
-      const id = CRYPTO_MAP[sym.toUpperCase()];
-      if (id && data[id]) result[sym.toUpperCase()] = { price: data[id].usd, change24h: data[id].usd_24h_change ?? 0 };
-    });
-    return result;
-  } catch { return {}; }
-}
+$('settingsBtn').onclick=()=>{$('apiKeyInput').value=settings.twelveDataKey;$('settingsModal').classList.remove('hidden');};
+$('closeSettings').onclick=$('cancelSettings').onclick=()=>$('settingsModal').classList.add('hidden');
+$('saveSettings').onclick=()=>{settings.twelveDataKey=$('apiKeyInput').value.trim();localStorage.setItem('pt_settings',JSON.stringify(settings));$('settingsModal').classList.add('hidden');refresh();};
+$('refreshBtn').onclick=refresh;
 
-async function fetchStockPrices(symbols, apiKey) {
-  if (!apiKey || !symbols.length) return {};
-  const results = {};
-  await Promise.all(symbols.map(async sym => {
-    try {
-      const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${sym.toUpperCase()}&token=${apiKey}`);
-      const data = await res.json();
-      if (data.c) results[sym.toUpperCase()] = { price: data.c, change24h: data.dp ?? 0 };
-    } catch {}
-  }));
-  return results;
-}
-
-// ─── Storage ─────────────────────────────────────────────────────────────────
-function load(key, def) {
-  try { return JSON.parse(localStorage.getItem(key)) ?? def; } catch { return def; }
-}
-function save(key, val) {
-  try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
-}
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const COLORS = ['#6366f1','#8b5cf6','#ec4899','#f59e0b','#10b981','#3b82f6','#ef4444','#14b8a6','#f97316','#06b6d4'];
-
-// ─── Summary Cards ───────────────────────────────────────────────────────────
-function SummaryCards({ summary }) {
-  const { totalInvested, totalValue, totalPnl, totalPnlPct } = summary;
-  const pos = totalPnl >= 0;
-  const cards = [
-    { label: 'Total Invested',  value: `$${fmt(totalInvested)}`, color: 'text-blue-400',                icon: '💰' },
-    { label: 'Current Value',   value: `$${fmt(totalValue)}`,    color: pos ? 'text-emerald-400' : 'text-red-400', icon: '📈' },
-    { label: 'Total P&L',       value: `${pos?'+':''}$${fmt(totalPnl)}`, color: pos ? 'text-emerald-400' : 'text-red-400', icon: pos ? '🟢' : '🔴' },
-    { label: 'Overall Return',  value: `${pos?'+':''}${fmt(totalPnlPct)}%`, color: pos ? 'text-emerald-400' : 'text-red-400', icon: '📊' },
-  ];
-  return html`
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      ${cards.map(c => html`
-        <div key=${c.label} class="bg-slate-800 rounded-xl p-5 border border-slate-700">
-          <div class="text-2xl mb-2">${c.icon}</div>
-          <p class="text-slate-400 text-sm mb-1">${c.label}</p>
-          <p class=${'text-xl font-bold ' + c.color}>${c.value}</p>
-        </div>
-      `)}
-    </div>
-  `;
-}
-
-// ─── Add Holding Form ────────────────────────────────────────────────────────
-function AddHoldingForm({ onAdd }) {
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ symbol:'', name:'', type:'stock', quantity:'', buyPrice:'', currentPrice:'' });
-  const [err, setErr] = useState('');
-
-  function change(e) { setForm(p => ({...p, [e.target.name]: e.target.value})); setErr(''); }
-  function submit(e) {
-    e.preventDefault();
-    if (!form.symbol) return setErr('Symbol is required');
-    if (!form.quantity || +form.quantity <= 0) return setErr('Enter a valid quantity');
-    if (!form.buyPrice || +form.buyPrice <= 0) return setErr('Enter a valid buy price');
-    onAdd({ symbol: form.symbol.toUpperCase(), name: form.name, type: form.type,
-            quantity: +form.quantity, buyPrice: +form.buyPrice,
-            currentPrice: form.currentPrice ? +form.currentPrice : +form.buyPrice });
-    setForm({ symbol:'', name:'', type:'stock', quantity:'', buyPrice:'', currentPrice:'' });
-    setOpen(false);
-  }
-
-  if (!open) return html`
-    <button onClick=${() => setOpen(true)}
-      class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg font-medium transition-colors text-sm">
-      ➕ Add Holding
-    </button>`;
-
-  return html`
-    <div class="bg-slate-800 border border-slate-700 rounded-xl p-5">
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="text-white font-semibold text-lg">Add New Holding</h3>
-        <button onClick=${() => setOpen(false)} class="text-slate-400 hover:text-white text-xl">✕</button>
-      </div>
-      <form onSubmit=${submit}>
-        <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-          ${[
-            { label:'Symbol *', name:'symbol', placeholder:'BTC, AAPL, SPY…', type:'text' },
-            { label:'Name (optional)', name:'name', placeholder:'e.g. Apple Inc', type:'text' },
-          ].map(f => html`
-            <div key=${f.name}>
-              <label class="text-slate-400 text-xs block mb-1">${f.label}</label>
-              <input name=${f.name} value=${form[f.name]} onInput=${change} placeholder=${f.placeholder}
-                class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
-            </div>
-          `)}
-          <div>
-            <label class="text-slate-400 text-xs block mb-1">Type *</label>
-            <select name="type" value=${form.type} onChange=${change}
-              class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500">
-              <option value="stock">📈 Stock</option>
-              <option value="crypto">🪙 Crypto</option>
-              <option value="etf">🏦 ETF / Fund</option>
-              <option value="manual">✏️ Manual</option>
-            </select>
-          </div>
-          <div>
-            <label class="text-slate-400 text-xs block mb-1">Quantity *</label>
-            <input name="quantity" type="number" min="0" step="any" value=${form.quantity} onInput=${change} placeholder="0"
-              class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
-          </div>
-          <div>
-            <label class="text-slate-400 text-xs block mb-1">Buy Price (USD) *</label>
-            <input name="buyPrice" type="number" min="0" step="any" value=${form.buyPrice} onInput=${change} placeholder="0.00"
-              class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
-          </div>
-          <div>
-            <label class="text-slate-400 text-xs block mb-1">
-              Current Price ${form.type !== 'manual' ? html`<span class="text-indigo-400">(auto)</span>` : ''}
-            </label>
-            <input name="currentPrice" type="number" min="0" step="any" value=${form.currentPrice} onInput=${change}
-              placeholder=${form.type === 'manual' ? '0.00' : 'Auto-fetched'}
-              disabled=${form.type !== 'manual'}
-              class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500 disabled:opacity-40" />
-          </div>
-        </div>
-        ${err && html`<p class="text-red-400 text-xs mt-2">⚠️ ${err}</p>`}
-        <div class="flex gap-2 mt-4">
-          <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-lg font-medium text-sm transition-colors">Add</button>
-          <button type="button" onClick=${() => setOpen(false)} class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-5 py-2 rounded-lg font-medium text-sm transition-colors">Cancel</button>
-        </div>
-      </form>
-    </div>`;
-}
-
-// ─── Holdings Table ───────────────────────────────────────────────────────────
-const BADGE = { stock:'bg-blue-500/20 text-blue-300', crypto:'bg-purple-500/20 text-purple-300', etf:'bg-amber-500/20 text-amber-300', manual:'bg-slate-500/20 text-slate-300' };
-
-function HoldingsTable({ holdings, onRemove }) {
-  if (!holdings.length) return html`
-    <div class="bg-slate-800 rounded-xl border border-slate-700 p-12 text-center text-slate-500">
-      No holdings yet — click <strong class="text-indigo-400">Add Holding</strong> to get started!
-    </div>`;
-
-  return html`
-    <div class="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-slate-700 text-slate-400 text-xs uppercase">
-              <th class="text-left p-4">Asset</th>
-              <th class="text-right p-4">Qty</th>
-              <th class="text-right p-4">Buy Price</th>
-              <th class="text-right p-4">Current</th>
-              <th class="text-right p-4">24h</th>
-              <th class="text-right p-4">Invested</th>
-              <th class="text-right p-4">Value</th>
-              <th class="text-right p-4">P&L</th>
-              <th class="p-4"></th>
-            </tr>
-          </thead>
-          <tbody>
-            ${holdings.map(h => {
-              const pos = h.pnl >= 0;
-              const pos24 = h.change24h >= 0;
-              return html`
-                <tr key=${h.id} class="border-b border-slate-700/50 hover:bg-slate-700/30 transition-colors">
-                  <td class="p-4">
-                    <div class="flex items-center gap-2">
-                      <span class="font-bold text-white">${h.symbol}</span>
-                      <span class=${'text-xs px-2 py-0.5 rounded-full font-medium ' + (BADGE[h.type] || BADGE.manual)}>${h.type}</span>
-                    </div>
-                    ${h.name && html`<p class="text-slate-500 text-xs mt-0.5">${h.name}</p>`}
-                  </td>
-                  <td class="p-4 text-right text-slate-300">${h.quantity}</td>
-                  <td class="p-4 text-right text-slate-300">$${fmt(h.buyPrice)}</td>
-                  <td class="p-4 text-right text-white font-semibold">$${fmt(h.currentPrice)}</td>
-                  <td class=${'p-4 text-right font-medium ' + (pos24 ? 'text-emerald-400' : 'text-red-400')}>
-                    ${pos24 ? '+' : ''}${h.change24h.toFixed(2)}%
-                  </td>
-                  <td class="p-4 text-right text-slate-300">$${fmt(h.invested)}</td>
-                  <td class="p-4 text-right text-white font-semibold">$${fmt(h.value)}</td>
-                  <td class=${'p-4 text-right font-bold ' + (pos ? 'text-emerald-400' : 'text-red-400')}>
-                    <div>${pos ? '+' : ''}$${fmt(h.pnl)}</div>
-                    <div class="text-xs font-normal">${pos ? '+' : ''}${h.pnlPct.toFixed(2)}%</div>
-                  </td>
-                  <td class="p-4 text-right">
-                    <button onClick=${() => onRemove(h.id)}
-                      class="text-slate-500 hover:text-red-400 transition-colors p-1 rounded hover:bg-red-400/10" title="Remove">🗑</button>
-                  </td>
-                </tr>`;
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>`;
-}
-
-// ─── Charts ──────────────────────────────────────────────────────────────────
-function PieTooltip({ active, payload }) {
-  if (!active || !payload?.length) return null;
-  const { name, value, percent } = payload[0];
-  return html`
-    <div class="bg-slate-800 border border-slate-600 rounded-lg p-3 text-sm shadow-xl">
-      <p class="text-white font-bold">${name}</p>
-      <p class="text-slate-300">$${value.toLocaleString('en-US',{maximumFractionDigits:2})}</p>
-      <p class="text-slate-400">${(percent*100).toFixed(1)}%</p>
-    </div>`;
-}
-function AreaTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null;
-  return html`
-    <div class="bg-slate-800 border border-slate-600 rounded-lg p-3 text-sm shadow-xl">
-      <p class="text-slate-400 mb-1">${label}</p>
-      <p class="text-indigo-400 font-bold">$${payload[0].value.toLocaleString('en-US',{maximumFractionDigits:2})}</p>
-    </div>`;
-}
-
-function Charts({ holdings, history }) {
-  const pieData = holdings.filter(h => h.value > 0)
-    .map(h => ({ name: h.symbol, value: +h.value.toFixed(2) }))
-    .sort((a,b) => b.value - a.value);
-
-  return html`
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div class="bg-slate-800 rounded-xl border border-slate-700 p-5">
-        <h3 class="text-slate-300 font-semibold mb-4">📊 Allocation</h3>
-        ${pieData.length === 0
-          ? html`<div class="h-52 flex items-center justify-center text-slate-500 text-sm">Add holdings to see chart</div>`
-          : html`
-            <div class="flex items-center gap-4">
-              <${ResponsiveContainer} width="55%" height=${200}>
-                <${PieChart}>
-                  <${Pie} data=${pieData} cx="50%" cy="50%" innerRadius=${50} outerRadius=${80} paddingAngle=${2} dataKey="value">
-                    ${pieData.map((_,i) => html`<${Cell} key=${i} fill=${COLORS[i % COLORS.length]} />`)}
-                  <//>
-                  <${Tooltip} content=${html`<${PieTooltip}/>`} />
-                <//>
-              <//>
-              <div class="flex-1 space-y-2 overflow-auto max-h-52">
-                ${pieData.map((d,i) => html`
-                  <div key=${d.name} class="flex items-center gap-2 text-xs">
-                    <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style=${{background: COLORS[i % COLORS.length]}}></span>
-                    <span class="text-slate-300 flex-1 truncate">${d.name}</span>
-                    <span class="text-slate-400">$${d.value.toLocaleString()}</span>
-                  </div>`)}
-              </div>
-            </div>`}
-      </div>
-
-      <div class="bg-slate-800 rounded-xl border border-slate-700 p-5">
-        <h3 class="text-slate-300 font-semibold mb-4">📈 Portfolio Value Over Time</h3>
-        ${history.length < 2
-          ? html`<div class="h-52 flex items-center justify-center text-slate-500 text-sm text-center px-4">
-              Chart builds up over time.<br/>Prices refresh every 60 seconds automatically.
-            </div>`
-          : html`
-            <${ResponsiveContainer} width="100%" height=${200}>
-              <${AreaChart} data=${history} margin=${{top:5,right:5,bottom:0,left:0}}>
-                <defs>
-                  <linearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#6366f1" stopOpacity=${0.3}/>
-                    <stop offset="95%" stopColor="#6366f1" stopOpacity=${0}/>
-                  </linearGradient>
-                </defs>
-                <${CartesianGrid} strokeDasharray="3 3" stroke="#334155"/>
-                <${XAxis} dataKey="date" tick=${{fill:'#94a3b8',fontSize:11}} tickLine=${false}/>
-                <${YAxis} tick=${{fill:'#94a3b8',fontSize:11}} tickLine=${false} axisLine=${false}
-                  tickFormatter=${v => `$${(v/1000).toFixed(0)}k`}/>
-                <${Tooltip} content=${html`<${AreaTooltip}/>`}/>
-                <${Area} type="monotone" dataKey="value" stroke="#6366f1" strokeWidth=${2} fill="url(#grad)"/>
-              <//>
-            <//>
-          `}
-      </div>
-    </div>`;
-}
-
-// ─── Settings Modal ───────────────────────────────────────────────────────────
-function Settings({ settings, onUpdate }) {
-  const [open, setOpen] = useState(false);
-  const [key, setKey] = useState(settings.finnhubKey);
-  const [show, setShow] = useState(false);
-
-  function save() { onUpdate({ finnhubKey: key }); setOpen(false); }
-
-  return html`
-    <>
-      <button onClick=${() => setOpen(true)}
-        class="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-700 transition-colors" title="Settings">⚙️</button>
-      ${open && html`
-        <div class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-          <div class="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-md shadow-2xl">
-            <div class="flex items-center justify-between p-5 border-b border-slate-700">
-              <h2 class="text-white font-semibold text-lg">⚙️ Settings</h2>
-              <button onClick=${() => setOpen(false)} class="text-slate-400 hover:text-white text-xl">✕</button>
-            </div>
-            <div class="p-5">
-              <label class="text-slate-300 text-sm font-medium block mb-1">
-                Finnhub API Key <span class="text-slate-500 font-normal">(for stocks & ETFs)</span>
-              </label>
-              <p class="text-slate-500 text-xs mb-3">
-                Get a free key at <strong class="text-indigo-400">finnhub.io</strong> — needed for stock & ETF live prices.
-                Crypto prices work without any key.
-              </p>
-              <div class="relative">
-                <input type=${show ? 'text' : 'password'} value=${key} onInput=${e => setKey(e.target.value)}
-                  placeholder="Paste your Finnhub API key here"
-                  class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 pr-12 text-white text-sm focus:outline-none focus:border-indigo-500"/>
-                <button type="button" onClick=${() => setShow(v => !v)}
-                  class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-sm">
-                  ${show ? '🙈' : '👁️'}
-                </button>
-              </div>
-            </div>
-            <div class="flex gap-2 p-5 border-t border-slate-700">
-              <button onClick=${save} class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-lg font-medium text-sm transition-colors">Save</button>
-              <button onClick=${() => setOpen(false)} class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-5 py-2 rounded-lg font-medium text-sm transition-colors">Cancel</button>
-            </div>
-          </div>
-        </div>`}
-    </>`;
-}
-
-// ─── Main App ─────────────────────────────────────────────────────────────────
-function App() {
-  const [holdings, setHoldings] = useState(() => load('pt_holdings', []));
-  const [settings, setSettings] = useState(() => load('pt_settings', { finnhubKey: '' }));
-  const [prices, setPrices] = useState({});
-  const [loading, setLoading] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(null);
-  const [history, setHistory] = useState(() => load('pt_history', []));
-
-  useEffect(() => save('pt_holdings', holdings), [holdings]);
-  useEffect(() => save('pt_settings', settings), [settings]);
-  useEffect(() => save('pt_history', history), [history]);
-
-  const refresh = useCallback(async () => {
-    if (!holdings.length) return;
-    setLoading(true);
-    try {
-      const crypto = holdings.filter(h => h.type === 'crypto').map(h => h.symbol);
-      const stocks = holdings.filter(h => h.type === 'stock' || h.type === 'etf').map(h => h.symbol);
-      const [cp, sp] = await Promise.all([
-        crypto.length ? fetchCryptoPrices(crypto) : {},
-        stocks.length ? fetchStockPrices(stocks, settings.finnhubKey) : {}
-      ]);
-      const newPrices = { ...cp, ...sp };
-      setPrices(newPrices);
-      setLastUpdated(new Date());
-
-      const totalValue = holdings.reduce((s, h) => {
-        const p = newPrices[h.symbol.toUpperCase()];
-        return s + h.quantity * (p ? p.price : h.currentPrice);
-      }, 0);
-
-      setHistory(prev => {
-        const entry = { date: new Date().toLocaleDateString(), value: +totalValue.toFixed(2) };
-        return [...prev, entry].slice(-30);
-      });
-    } catch(e) { console.error(e); }
-    finally { setLoading(false); }
-  }, [holdings, settings.finnhubKey]);
-
-  useEffect(() => {
-    refresh();
-    const t = setInterval(refresh, 60000);
-    return () => clearInterval(t);
-  }, [refresh]);
-
-  const addHolding = h => setHoldings(p => [...p, { ...h, id: Date.now().toString() }]);
-  const removeHolding = id => setHoldings(p => p.filter(h => h.id !== id));
-  const updateSettings = u => setSettings(p => ({ ...p, ...u }));
-
-  const enriched = holdings.map(h => {
-    const live = prices[h.symbol.toUpperCase()];
-    const currentPrice = live ? live.price : h.currentPrice;
-    const change24h = live ? live.change24h : 0;
-    const invested = h.quantity * h.buyPrice;
-    const value = h.quantity * currentPrice;
-    const pnl = value - invested;
-    const pnlPct = invested > 0 ? (pnl / invested) * 100 : 0;
-    return { ...h, currentPrice, change24h, invested, value, pnl, pnlPct };
-  });
-
-  const summary = enriched.reduce(
-    (a, h) => ({ totalInvested: a.totalInvested + h.invested, totalValue: a.totalValue + h.value, totalPnl: a.totalPnl + h.pnl }),
-    { totalInvested: 0, totalValue: 0, totalPnl: 0 }
-  );
-  summary.totalPnlPct = summary.totalInvested > 0 ? (summary.totalPnl / summary.totalInvested) * 100 : 0;
-
-  const needsKey = !settings.finnhubKey && enriched.some(h => h.type === 'stock' || h.type === 'etf');
-
-  return html`
-    <div class="min-h-screen bg-slate-900 text-slate-100">
-      <header class="border-b border-slate-700/60 bg-slate-800/80 backdrop-blur sticky top-0 z-10">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold">P</div>
-            <div>
-              <h1 class="text-white font-bold text-lg leading-none">Portfolio Tracker</h1>
-              ${lastUpdated
-                ? html`<p class="text-slate-500 text-xs mt-0.5">Updated ${lastUpdated.toLocaleTimeString()}</p>`
-                : html`<p class="text-slate-500 text-xs mt-0.5">Prices auto-refresh every 60s</p>`}
-            </div>
-          </div>
-          <div class="flex items-center gap-1">
-            <button onClick=${refresh} disabled=${loading}
-              class="flex items-center gap-1.5 text-slate-400 hover:text-white px-3 py-2 rounded-lg hover:bg-slate-700 transition-colors disabled:opacity-50 text-sm">
-              <span class=${loading ? 'spin inline-block' : ''}>🔄</span>
-              <span class="hidden sm:inline">${loading ? 'Refreshing…' : 'Refresh'}</span>
-            </button>
-            <${Settings} settings=${settings} onUpdate=${updateSettings}/>
-          </div>
-        </div>
-      </header>
-
-      <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        ${needsKey && html`
-          <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-sm text-amber-300">
-            💡 <strong>Tip:</strong> Click ⚙️ Settings and add a free Finnhub API key to get live prices for your stocks & ETFs.
-            Crypto prices already work without any setup!
-          </div>`}
-
-        <${SummaryCards} summary=${summary}/>
-        <${AddHoldingForm} onAdd=${addHolding}/>
-        ${enriched.length > 0 && html`<${Charts} holdings=${enriched} history=${history}/>`}
-
-        <div>
-          <h2 class="text-slate-300 font-semibold mb-3">
-            Holdings <span class="text-slate-500 text-sm font-normal">(${enriched.length})</span>
-          </h2>
-          <${HoldingsTable} holdings=${enriched} onRemove=${removeHolding}/>
-        </div>
-      </main>
-    </div>`;
-}
-
-createRoot(document.getElementById('app')).render(html`<${App}/>`);
+render();
+refresh();
+setInterval(refresh,60000);
 </script>
 </body>
 </html>
